@@ -426,40 +426,6 @@ Deletion follows the same rebalancing strategy as insertion. When deleting a nod
 
 Both insertion and deletion use recursive implementations, based on the property that the left and right subtrees of an AVL tree must also be AVL trees.
 
-## Design Questions
-
-### Q1. What does a red-black tree provide that cannot be accomplished with ordinary binary search trees?
-
-In the worst case, the height of an ordinary BST is n, where n is the number of nodes. Both red-black trees and AVL trees solve this problem by maintaining a balanced structure.
-
-The core constraint of an AVL tree is that the height difference between the left and right subtrees of each node cannot exceed one. This keeps the tree height at O(log n) and reduces the worst-case time complexity of search, insertion and deletion from O(n) to O(log n). This is the main advantage of self-balancing trees over ordinary BSTs.
-
-### Q2. Do you need to apply any kind of error handling in your system?
-
-`Option` is used to represent whether a node exists (`Some`) or not (`None`). This avoids the use of null pointers and allows empty subtrees to be handled explicitly.
-
-For duplicate insertion and deletion of a nonexistent key, I use `contains()` and an `if` statement to check these special cases and return `false` directly without modifying the tree.
-
-The internal `unwrap()` calls rely on the properties of the AVL tree. For example, when the balance factor is greater than one, the left child must exist. Error handling for user interaction through the shared CLI is explained in Part 1.
-
-### Q3. What components do the red-black tree and AVL tree have in common? How does this relate to "Don't Repeat Yourself"?
-
-The AVL implementation is based on the shared framework from Part 1. Specifically, `tree.rs` defines the `Link` type, the `Side` enum, and the `Node` and `BinaryTree` traits. `Rc` and `RefCell` allow nodes to be shared and modified.
-
-Search, leaf counting, in-order traversal, empty checking and printing are functions required by both trees. Therefore, we reuse the same functions and logic instead of implementing them twice. The CLI and benchmark framework are also shared.
-
-However, height calculation, insertion, deletion, rotation and rebalancing are implemented separately due to the specific properties of the AVL tree. Maintaining BST ordering, correct heights and the height balance between subtrees is the core logic of Part 2.
-
-### Q4. How do we construct our design to "allow it to be efficiently and effectively extended"? Could the code be reused to build a 2-3-4 tree or B-tree?
-
-As mentioned in Q3, the shared traits, CLI and common operations provide a foundation for extending the project to other types of trees.
-
-For example, 2-3-4 trees and B-trees allow multiple keys and children in each node, while the current `Node` trait supports one key and two child directions. We can express these differences by modifying the node structure, traits and shared traversal logic.
-
-However, the core operations still need to follow the specific properties of each tree. This is similar to how I added height to the AVL node structure and implemented the corresponding insertion, deletion, rotation and rebalancing logic.
-
-In our project, we also used separate Git branches to manage the development of different parts. This allowed us to work in parallel while reusing a common framework, making the final integration and consistency management easier. I think code reusability also helps improve team collaboration.
-
 ## Enhancement
 
 I added height as a field in the AVL node structure and maintained it during insertion, deletion and rotation.
