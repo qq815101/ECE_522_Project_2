@@ -1,7 +1,7 @@
 //! Command-line interface for trying out the red-black tree.
 //! Run with `cargo run`.
 
-use project2_red_black_tree::{BinaryTree, RBTree};
+use project2_red_black_tree::{AVLTree, BinaryTree, RBTree};
 use std::io::{self, Write};
 
 const HELP: &str = "Commands:
@@ -85,6 +85,16 @@ fn run<T: BinaryTree>(mut tree: T, name: &str) {
     }
 }
 
+// fn main() {
+//     run(RBTree::new(), "Red-black");
+// }
+
 fn main() {
-    run(RBTree::new(), "Red-black");
+    let tree_type = std::env::args().nth(1);
+
+    if tree_type == Some(String::from("avl")) {
+        run(AVLTree::new(), "AVL");
+    } else {
+        run(RBTree::new(), "Red-black");
+    }
 }

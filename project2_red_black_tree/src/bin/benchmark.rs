@@ -1,6 +1,5 @@
-
-use project2_red_black_tree::{BinaryTree, RBTree};
-use std::fs::{create_dir_all, File};
+use project2_red_black_tree::{AVLTree, BinaryTree, RBTree};
+use std::fs::{File, create_dir_all};
 use std::hint::black_box;
 use std::io::{BufWriter, Write};
 use std::time::Instant;
@@ -73,10 +72,7 @@ fn save_results(results: &[Measurement]) -> std::io::Result<()> {
     let mut insertion_writer = BufWriter::new(insertion_file);
     let mut search_writer = BufWriter::new(search_file);
 
-    writeln!(
-        insertion_writer,
-        "tree,tree_size,trial,insertion_time_ns"
-    )?;
+    writeln!(insertion_writer, "tree,tree_size,trial,insertion_time_ns")?;
 
     writeln!(
         search_writer,
@@ -87,20 +83,13 @@ fn save_results(results: &[Measurement]) -> std::io::Result<()> {
         writeln!(
             insertion_writer,
             "{},{},{},{}",
-            result.tree_name,
-            result.tree_size,
-            result.trial,
-            result.insertion_ns
+            result.tree_name, result.tree_size, result.trial, result.insertion_ns
         )?;
 
         writeln!(
             search_writer,
             "{},{},{},{},{}",
-            result.tree_name,
-            result.tree_size,
-            result.trial,
-            result.search_count,
-            result.search_ns
+            result.tree_name, result.tree_size, result.trial, result.search_count, result.search_ns
         )?;
     }
 
@@ -112,13 +101,14 @@ fn save_results(results: &[Measurement]) -> std::io::Result<()> {
 }
 
 fn main() -> std::io::Result<()> {
-    println!("Starting Red-Black Tree benchmark...\n");
-
-    let results = benchmark_tree("red_black", RBTree::new);
+    println!("Starting Red-Black Tree and AVL Tree benchmarks...\n");
+    
+    let mut results = benchmark_tree("red_black", RBTree::new);
+    results.extend(benchmark_tree("avl", AVLTree::new));
 
     save_results(&results)?;
 
-    println!("\nRed-Black Tree benchmark completed.");
+    println!("\nRed-Black Tree and AVL Tree benchmarks completed.");
 
     Ok(())
 }
