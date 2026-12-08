@@ -475,4 +475,427 @@ mod tests {
         drop(tree);
         assert!(watcher.upgrade().is_none(), "root was not freed");
     }
+
+        // ------------------------------------------------------------------
+    // More edge cases
+    // ------------------------------------------------------------------
+
+    /// Builds a tree by inserting `keys` in order, checking the rules after each insert.
+    fn tree_of(keys: &[u32]) -> RBTree {
+        let mut tree = RBTree::new();
+        for &key in keys {
+            assert!(tree.insert(key), "{key} was reported as a duplicate");
+            assert_valid(&tree);
+        }
+        tree
+    }
+
+    /// The printed shape of the tree, used to compare exact structures.
+    fn shape(tree: &RBTree) -> String {
+        crate::tree::draw(tree.root())
+    }
+
+    /// Every node in the tree, in order.
+    fn all_nodes(node: &RedBlackTree, out: &mut Vec<Tree>) {
+        if let Some(n) = node {
+            all_nodes(&child(n, Side::Left), out);
+            out.push(n.clone());
+            all_nodes(&child(n, Side::Right), out);
+        }
+    }
+
+    /// All orderings of `items` (6 items give 720 orderings).
+    fn permutations(items: &[u32]) -> Vec<Vec<u32>> {
+        if items.len() <= 1 {
+            return vec![items.to_vec()];
+        }
+        let mut result = Vec::new();
+        for i in 0..items.len() {
+            let mut rest = items.to_vec();
+            let first = rest.remove(i);
+            for mut perm in permutations(&rest) {
+                perm.insert(0, first);
+                result.push(perm);
+            }
+        }
+        result
+    }
+
+    // ---- empty tree and single node ----
+
+    #[test]
+    fn empty_tree_queries() {
+        let tree = RBTree::new();
+        assert!(!tree.contains(0));
+        assert!(!tree.contains(u32::MAX));
+        assert_eq!(shape(&tree), "(empty tree)\n");
+        assert!(tree.root.is_none());
+    }
+
+    #[test]
+    fn single_node() {
+        let mut tree = tree_of(&[42]);
+        assert!(!tree.is_empty());
+        assert!(tree.contains(42));
+        assert_eq!(tree.height(), 1);
+        assert_eq!(tree.count_leaves(), 1);
+        assert_eq!(tree.in_order(), vec![42]);
+        assert_eq!(shape(&tree), "42 (Black)\n"); // a lone root is black
+
+        assert!(tree.delete(42));
+        assert!(tree.is_empty());
+        assert_eq!(tree.height(), 0);
+        assert_eq!(tree.count_leaves(), 0);
+        assert!(!tree.delete(42));
+    }
+
+    #[test]
+    fn tree_can_be_reused_after_becoming_empty() {
+        let mut tree = tree_of(&[3, 1, 2]);
+        for key in [1, 2, 3] {
+            assert!(tree.delete(key));
+            assert_valid(&tree);
+        }
+        assert!(tree.is_empty());
+        for key in [5, 4, 6] {
+            assert!(tree.insert(key));
+            assert_valid(&tree);
+        }
+        assert_eq!(tree.in_order(), vec![4, 5, 6]);
+    }
+
+    #[test]
+    fn two_nodes() {
+        let tree = tree_of(&[5, 8]);
+        assert_eq!(shape(&tree), "5 (Black)\n└── R: 8 (Red)\n");
+        assert_eq!(tree.height(), 2);
+        assert_eq!(tree.count_leaves(), 1);
+    }
+
+    // ---- extreme key values ----
+
+    #[test]
+    fn smallest_and_largest_keys() {
+        let mut tree = tree_of(&[u32::MAX, 0, u32::MAX / 2]);
+        assert_eq!(tree.in_order(), vec![0, u32::MAX / 2, u32::MAX]);
+        assert!(tree.contains(0) && tree.contains(u32::MAX));
+        assert!(!tree.insert(0));
+        assert!(!tree.insert(u32::MAX));
+        assert!(tree.delete(0));
+        assert!(tree.delete(u32::MAX));
+        assert_valid(&tree);
+        assert_eq!(tree.in_order(), vec![u32::MAX / 2]);
+    }
+
+    // ---- operations that must not change the tree ----
+
+    #[test]
+    fn duplicate_insert_leaves_structure_unchanged() {
+        let mut tree = tree_of(&[10, 20, 30, 15, 25, 5, 1]);
+        let before = shape(&tree);
+        for key in [10, 20, 30, 15, 25, 5, 1] {
+            assert!(!tree.insert(key));
+        }
+        assert_eq!(shape(&tree), before);
+    }
+
+    #[test]
+    fn deleting_a_missing_key_leaves_structure_unchanged() {
+        let mut tree = tree_of(&[10, 20, 30, 15, 25, 5, 1]);
+        let before = shape(&tree);
+        for key in [0, 2, 11, 16, 26, 31, u32::MAX] {
+            assert!(!tree.delete(key));
+        }
+        assert_eq!(shape(&tree), before);
+    }
+
+    #[test]
+    fn deleting_twice_and_reinserting() {
+        let mut tree = tree_of(&[1, 2, 3, 4, 5]);
+        assert!(tree.delete(3));
+        assert!(!tree.delete(3));
+        assert!(!tree.contains(3));
+        assert!(tree.insert(3)); // a deleted key can be added again
+        assert_valid(&tree);
+        assert_eq!(tree.in_order(), vec![1, 2, 3, 4, 5]);
+    }
+
+    // ---- each insert repair case, with the exact resulting shape ----
+
+    #[test]
+    fn insert_case_rotation_both_directions() {
+        // straight line to the right: one left rotation
+        assert_eq!(
+            shape(&tree_of(&[1, 2, 3])),
+            "2 (Black)\n├── L: 1 (Red)\n└── R: 3 (Red)\n"
+        );
+        // straight line to the left: one right rotation
+        assert_eq!(
+            shape(&tree_of(&[3, 2, 1])),
+            "2 (Black)\n├── L: 1 (Red)\n└── R: 3 (Red)\n"
+        );
+    }
+
+    #[test]
+    fn insert_case_zig_zag_both_directions() {
+        // left then right, and right then left: two rotations each
+        assert_eq!(
+            shape(&tree_of(&[30, 10, 20])),
+            "20 (Black)\n├── L: 10 (Red)\n└── R: 30 (Red)\n"
+        );
+        assert_eq!(
+            shape(&tree_of(&[10, 30, 20])),
+            "20 (Black)\n├── L: 10 (Red)\n└── R: 30 (Red)\n"
+        );
+    }
+
+    #[test]
+    fn insert_case_recolour_only() {
+        let mut tree = tree_of(&[20, 10, 30]);
+        tree.insert(15);
+        assert_eq!(
+            shape(&tree),
+            "20 (Black)\n├── L: 10 (Black)\n│   └── R: 15 (Red)\n└── R: 30 (Black)\n"
+        );
+    }
+
+    #[test]
+    fn insert_recolouring_reaches_the_root() {
+        // Recolouring moves up to the root, which must then be painted black again.
+        let tree = tree_of(&[10, 5, 15, 3, 7, 12, 18, 1]);
+        assert_eq!(color(&tree.root), NodeColor::Black);
+    }
+
+    // ---- deleting the root ----
+
+    #[test]
+    fn delete_root_with_only_a_right_child() {
+        let mut tree = tree_of(&[5, 8]);
+        assert!(tree.delete(5));
+        assert_valid(&tree);
+        assert_eq!(shape(&tree), "8 (Black)\n"); // the red child became the black root
+    }
+
+    #[test]
+    fn delete_root_with_only_a_left_child() {
+        let mut tree = tree_of(&[5, 3]);
+        assert!(tree.delete(5));
+        assert_valid(&tree);
+        assert_eq!(shape(&tree), "3 (Black)\n");
+    }
+
+    #[test]
+    fn delete_root_with_two_children() {
+        let mut tree = tree_of(&[2, 1, 3]);
+        assert!(tree.delete(2));
+        assert_valid(&tree);
+        assert_eq!(shape(&tree), "3 (Black)\n└── L: 1 (Red)\n");
+    }
+
+    #[test]
+    fn delete_root_repeatedly() {
+        let mut tree = tree_of(&(1..=31).collect::<Vec<_>>());
+        while let Some(root) = tree.root.clone() {
+            let key = root.borrow().key;
+            drop(root);
+            assert!(tree.delete(key));
+            assert!(!tree.contains(key));
+            assert_valid(&tree);
+        }
+        assert!(tree.is_empty());
+    }
+
+    // ---- the README walkthrough (keeps the README examples truthful) ----
+
+    #[test]
+    fn readme_sorted_input_and_deletes() {
+        let mut tree = tree_of(&(1..=10).collect::<Vec<_>>());
+        assert_eq!(tree.height(), 5);
+        assert_eq!(tree.count_leaves(), 5);
+        assert_eq!(
+            shape(&tree),
+            "4 (Black)\n├── L: 2 (Black)\n│   ├── L: 1 (Black)\n│   └── R: 3 (Black)\n\
+             └── R: 6 (Black)\n    ├── L: 5 (Black)\n    └── R: 8 (Red)\n        \
+             ├── L: 7 (Black)\n        └── R: 9 (Black)\n            └── R: 10 (Red)\n"
+        );
+
+        // red leaf: nothing to fix
+        assert!(tree.delete(10));
+        assert_valid(&tree);
+
+        // black leaf: rebalances, and the root changes from 4 to 6
+        assert!(tree.delete(1));
+        assert_valid(&tree);
+        assert_eq!(tree.root.as_ref().map(|r| r.borrow().key), Some(6));
+
+        // node with two children: takes the next larger value
+        assert!(tree.delete(4));
+        assert_valid(&tree);
+        assert_eq!(
+            shape(&tree),
+            "6 (Black)\n├── L: 3 (Black)\n│   ├── L: 2 (Black)\n│   └── R: 5 (Black)\n\
+             └── R: 8 (Black)\n    ├── L: 7 (Black)\n    └── R: 9 (Black)\n"
+        );
+    }
+
+    // ---- exhaustive: every insert order and delete of six keys ----
+
+    #[test]
+    fn every_insert_order_of_six_keys() {
+        let keys = [1, 2, 3, 4, 5, 6];
+        for order in permutations(&keys) {
+            let tree = tree_of(&order);
+            assert_eq!(tree.in_order(), keys.to_vec(), "insert order {order:?}");
+            assert!(
+                tree.height() <= 4,
+                "insert order {order:?} gave height {}",
+                tree.height()
+            );
+        }
+    }
+
+    #[test]
+    fn delete_each_key_from_every_tree_of_six_keys() {
+        let keys = [1, 2, 3, 4, 5, 6];
+        for order in permutations(&keys) {
+            for &key in &keys {
+                let mut tree = tree_of(&order);
+                assert!(tree.delete(key));
+                assert_valid(&tree);
+                let expected: Vec<u32> = keys.iter().copied().filter(|&k| k != key).collect();
+                assert_eq!(tree.in_order(), expected, "insert {order:?}, delete {key}");
+            }
+        }
+    }
+
+    #[test]
+    fn delete_all_keys_in_every_order() {
+        // 720 insert orders, each emptied in the same order and in reverse order.
+        let keys = [1, 2, 3, 4, 5, 6];
+        for order in permutations(&keys) {
+            let reversed: Vec<u32> = order.iter().rev().copied().collect();
+            for delete_order in [&order, &reversed] {
+                let mut tree = tree_of(&order);
+                for &key in delete_order.iter() {
+                    assert!(tree.delete(key));
+                    assert_valid(&tree);
+                }
+                assert!(tree.is_empty());
+            }
+        }
+    }
+
+    // ---- larger trees ----
+
+    #[test]
+    fn descending_input_stays_balanced() {
+        let mut tree = RBTree::new();
+        for key in (1..=1000).rev() {
+            tree.insert(key);
+        }
+        assert_valid(&tree);
+        assert!(tree.height() <= 20, "height {}", tree.height());
+        assert_eq!(tree.in_order(), (1..=1000).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn random_tree_height_stays_within_limit() {
+        let mut tree = RBTree::new();
+        let mut seed: u64 = 987654321;
+        let mut count = 0usize;
+        for _ in 0..20_000 {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            if tree.insert((seed >> 32) as u32) {
+                count += 1;
+            }
+        }
+        assert_valid(&tree);
+        assert_eq!(tree.in_order().len(), count);
+        // A red-black tree with n nodes is at most 2 * log2(n + 1) high.
+        let limit = 2.0 * ((count + 1) as f64).log2();
+        assert!(
+            (tree.height() as f64) <= limit,
+            "height {} > {limit}",
+            tree.height()
+        );
+    }
+
+    #[test]
+    fn contains_matches_std_after_random_operations() {
+        let mut tree = RBTree::new();
+        let mut expected = BTreeSet::new();
+        let mut seed: u64 = 42;
+        for _ in 0..3000 {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let key = ((seed >> 33) % 200) as u32;
+            if (seed >> 20) % 2 == 0 {
+                tree.delete(key);
+                expected.remove(&key);
+            } else {
+                tree.insert(key);
+                expected.insert(key);
+            }
+        }
+        for key in 0..=210 {
+            assert_eq!(
+                tree.contains(key),
+                expected.contains(&key),
+                "contains({key})"
+            );
+        }
+    }
+
+    #[test]
+    fn many_operations_without_stack_overflow() {
+        // The repair steps are loops, not recursion, so large trees are fine.
+        let mut tree = RBTree::new();
+        for key in 0..100_000 {
+            tree.insert(key);
+        }
+        assert!(tree.height() <= 34);
+        for key in (0..100_000).step_by(2) {
+            assert!(tree.delete(key));
+        }
+        assert_valid(&tree);
+        assert_eq!(tree.in_order().len(), 50_000);
+    }
+
+    // ---- memory ----
+
+    #[test]
+    fn deleted_node_is_freed() {
+        let mut tree = tree_of(&[1, 2, 3, 4, 5]);
+        let Some(node) = search(&tree.root, 5) else {
+            panic!("5 not found")
+        };
+        let watcher = Rc::downgrade(&node);
+        drop(node);
+        assert!(tree.delete(5));
+        assert!(
+            watcher.upgrade().is_none(),
+            "the deleted node is still in memory"
+        );
+    }
+
+    #[test]
+    fn every_node_is_freed_after_many_operations() {
+        let mut tree = tree_of(&(1..=200).collect::<Vec<_>>());
+        for key in (1..=200).step_by(3) {
+            tree.delete(key);
+        }
+        let mut nodes = Vec::new();
+        all_nodes(&tree.root, &mut nodes);
+        let watchers: Vec<Weak<RefCell<TreeNode<u32>>>> = nodes.iter().map(Rc::downgrade).collect();
+        drop(nodes);
+        drop(tree);
+        assert!(
+            watchers.iter().all(|w| w.upgrade().is_none()),
+            "some nodes were not freed"
+        );
+    }
 }
+
