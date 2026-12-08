@@ -517,3 +517,84 @@ The `check_height()` helper function independently calculates the subtree height
 All four AVL unit tests passed. The integrated project also passed all 12 unit tests and one documentation test. Running `cargo clippy` reported no warnings.
 ---
 
+# Part 3 – Benchmarking and Results
+
+## Benchmark Command
+
+The benchmark executable compares the Red-Black Tree and AVL Tree using the same input sizes and search workload. Run it from the `project2_red_black_tree` directory:
+
+```bash
+cargo bench --bin benchmark
+```
+
+The command uses Cargo's optimized benchmark profile. The benchmark writes the raw trial measurements to:
+
+- `benchmark_results/insertion_results.csv`
+- `benchmark_results/search_results.csv`
+
+## Benchmark Methodology
+
+The benchmark follows the required test sizes: 10,000, 40,000, 70,000, 100,000 and 130,000 elements. For each size, the program creates an empty tree, inserts the values in increasing order, and then searches for the lowest 10% of the inserted values.
+
+Insertion and searching are timed separately. Each tree-size case is repeated five times for each tree. The tables and graphs below report the median of those five trials. The median is used to reduce the influence of unusually high or low individual timings.
+
+## Benchmark Results
+
+### Insertion Performance
+
+![Insertion performance comparison](graphs/part3_insertion_comparison.png)
+
+| Tree size | Red-Black median (ms) | AVL median (ms) |
+|---:|---:|---:|
+| 10,000 | 1.7959 | 2.7873 |
+| 40,000 | 5.4020 | 12.4936 |
+| 70,000 | 9.3907 | 21.7446 |
+| 100,000 | 13.3570 | 31.7511 |
+| 130,000 | 18.9398 | 41.7087 |
+
+For the increasing-order insertion workload, the Red-Black Tree had a lower median insertion time at every tested size. At 130,000 elements, its median was 18.9398 ms, compared with 41.7087 ms for the AVL Tree.
+
+### Search Performance
+
+![Search performance comparison](graphs/part3_search_comparison.png)
+
+| Tree size | Red-Black median (ms) | AVL median (ms) |
+|---:|---:|---:|
+| 10,000 | 0.0406 | 0.0439 |
+| 40,000 | 0.1924 | 0.1910 |
+| 70,000 | 0.3733 | 0.3771 |
+| 100,000 | 0.5141 | 0.5134 |
+| 130,000 | 0.7231 | 0.6655 |
+
+Search performance was much closer. The Red-Black Tree had a lower median at 10,000 and 70,000 elements, while the AVL Tree had a slightly lower median at 40,000, 100,000 and 130,000 elements. The differences are small, so these measurements do not show a consistent search-time winner.
+
+## Benchmarking Discussion
+
+### 1. Which data structure is more efficient?
+
+For the tested increasing-order workload, the Red-Black Tree was more efficient for insertion because it had a lower median insertion time at all five tree sizes. The difference became more noticeable as the tree size increased. Search performance was almost the same for both structures: the AVL Tree was slightly faster at three sizes and the Red-Black Tree was slightly faster at two sizes. Based on these results, the Red-Black Tree performed better for insertion in this experiment, while neither implementation showed a consistent advantage for search.
+
+These results describe the implementations and test conditions used in this project. They do not mean that a Red-Black Tree will always be faster than an AVL Tree on every machine or workload.
+
+### 2. Should other test cases be accommodated?
+
+Yes. The current benchmark uses increasing-order insertion and searches for the lowest 10% of the values. Other test cases would provide a more complete comparison. Two useful examples are:
+
+- **Decreasing-order insertion:** Insert values from largest to smallest. This tests the reverse sorted input order and checks how each self-balancing tree responds to it.
+- **Randomized insertion:** Insert the same number of unique values in a shuffled order. This represents input that is not already sorted and helps show how the trees perform under a different insertion pattern.
+
+It would also be useful to search for the highest 10% of the values and to search for randomly selected existing keys. Those searches would complement the current lowest-key search workload.
+
+### 3. Should an additional data structure be included as a baseline?
+
+Yes. An ordinary, unbalanced binary search tree would be a useful baseline. It would show the performance benefit of the balancing operations in Red-Black and AVL Trees. With increasing- or decreasing-order input, an ordinary binary search tree can become a chain with height proportional to the number of nodes, making insertion and search take O(n) time in the worst case. Comparing all three structures with the same input sequences would make the effect of self-balancing easier to see.
+
+The ordinary binary search tree baseline was not included in the current measurements, so no baseline performance result is claimed here.
+
+## Part 3 Benchmark Limitations and Possible Extensions
+
+The current benchmark covers the five required tree sizes, increasing-order insertion, and searches for the lowest 10% of the inserted values. It does not yet measure decreasing-order insertion, randomized insertion, highest-key searches, or random searches. It also does not include an ordinary binary search tree baseline.
+
+Each case is repeated five times and the median is reported, but execution times can still vary with the computer, operating-system activity, compiler version and other running processes. The results should therefore be interpreted as measurements of these implementations under the tested environment, rather than universal performance guarantees.
+
+

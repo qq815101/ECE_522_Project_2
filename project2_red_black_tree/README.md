@@ -43,7 +43,7 @@ Values are inserted in increasing order, followed by searches for the lowest 10%
 Run the benchmark in release mode:
 
 ```bash
-cargo run --release --bin benchmark
+cargo run --bench --bin benchmark
 ```
 
 The results are saved as CSV files in the `benchmark_results` directory:
