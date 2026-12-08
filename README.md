@@ -424,7 +424,7 @@ The main test does 5,000 random inserts and deletes, runs the checker after ever
 - Mirrored cases written once: the Side type (Left/Right) lets each rotation and repair case be written once instead of twice. No unsafe code, enforced by the compiler with #![forbid(unsafe_code)].
 - 49 automated tests, including every insert order of six keys, command-line tests and memory-leak checks.
 
-* Known limitations
+# Known limitations
 - Keys are fixed to u32, as in the given type aliases. The tree is not generic, so it can't store other types such as strings or negative numbers.
 - Keys only, no values. The project description mentions key-value pairs, but nodes store only a key.
 - Not thread-safe. Rc and RefCell can't be shared between threads; that would need Arc and Mutex/RwLock.
