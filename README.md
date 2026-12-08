@@ -1,3 +1,57 @@
+# ECE 522 Project 2 Readme
+
+# Design questions
+
+### 1. What does a red-black tree provide that cannot be accomplished with ordinary binary search trees?
+
+A guaranteed height. An ordinary binary search tree's shape depends on the order of insertion: if the values arrive in increasing (or decreasing) order, every node gets only one child, the tree becomes a linked list of height *n*, and insert, delete and search all take O(*n*) time.
+
+A red-black tree rebalances itself after every insert and delete, so its height is never more than 2·log₂(*n* + 1), whatever the order of the input. Insert, delete and search are therefore always O(log *n*).
+
+For example, after inserting the values 1 to 1,000 in increasing order, an ordinary binary search tree has height 1,000. The red-black tree in this crate has height 17, within its limit of 2·log₂(1,001) ≈ 19.9 (the test `sorted_input_stays_balanced` checks this limit).
+
+### 2. Do you need to apply any kind of error handling in your system?
+
+Yes, in four places:
+
+- **`Option<T>` for missing nodes.** A child, a parent or the root may not exist. They are stored as `Option`, so the compiler forces every use to handle the "nothing there" case. There are no null pointers.
+- **`bool` results instead of panics.** Inserting a duplicate or deleting a missing value is not a bug in the caller's program, so `insert` and `delete` return `false` and leave the tree unchanged. A library should not crash its caller with `panic!` for an ordinary situation like this.
+- **No `unwrap` in the library.** Cases that the tree rules make impossible (for example a missing sibling during delete) are handled with `let ... else` and simply stop the fix-up, instead of panicking.
+- **Input checking in the command-line program.** Text that is not a number, unknown commands, missing arguments and the end of the input are all reported with a message.
+
+`Result<T, E>` was not needed, because each operation can fail for only one reason, which `bool` expresses. It would become the right choice if operations with several failure reasons were added, such as loading a tree from a file.
+
+One more point: `RefCell` checks the borrowing rules while the program runs and panics if a node is borrowed mutably twice. The code keeps every borrow short (one statement) so that this cannot happen. The random test exercises this heavily.
+
+### 3. What components do the red-black tree and AVL tree have in common? How does this relate to "Don't Repeat Yourself"?
+
+Both are binary search trees, so they share the node shape (one key, a left and a right child), search, in-order traversal, height, leaf count, the empty check, printing, the first step of insert (walk down to find the position), the two-children case of delete, and rotations as the tool for rebalancing.
+
+Following DRY, this project puts everything that does not depend on colours in `src/tree.rs`:
+
+- The `Node` trait says how to read a node (its key, a child, its printed label). The `BinaryTree` trait says how to insert and delete.
+- Search, height, leaf count, in-order traversal and printing are written once for any type that implements these traits.
+- The command-line program is one generic function, `run<T: BinaryTree>`.
+
+The AVL tree (Part 2) only has to implement `Node` and the `insert` and `delete` methods of `BinaryTree`. It then gets the other five operations and the command-line program without repeating any code.
+
+What cannot be shared is the rebalancing itself: the red-black tree balances by colours and the AVL tree by heights.
+
+### 4. How do we construct our design to "allow it to be efficiently and effectively extended"? Could the code be reused to build a 2-3-4 tree or B tree?
+
+**Another binary tree** (AVL, an ordinary binary search tree, a splay tree) is easy to add, as described in question 3.
+
+**A 2-3-4 tree or B-tree** can reuse part of the code:
+
+- *Reusable:* the `BinaryTree` interface (insert, delete, contains, is-empty, height, in-order, print) and the command-line program, because they only depend on that interface.
+- *Not reusable as written:* the `Node` trait and the shared functions assume one key and two children per node. A B-tree node holds several keys and several children. The trait would need to be generalised to return a list of keys and a list of children, and search, traversal and printing would be rewritten to loop over those lists.
+
+One more limit: keys are fixed to `u32`, as in the given type aliases. Making the tree generic over any `T: Ord` would make the library more reusable; it is a mechanical change (add the type parameter and its bounds).
+
+A related fact: a red-black tree is a binary representation of a 2-3-4 tree (a black node together with its red children corresponds to one 2-3-4 node), so the rebalancing logic maps closely between the two.
+
+
+
 # red_black_tree (Part 1)
 
 A red-black tree library in Rust, with a command-line program to try it.
@@ -352,52 +406,118 @@ The main test does 5,000 random inserts and deletes, runs the checker after ever
 
 ---
 
-# Design questions
+# Part 2 - AVL Tree
 
-### 1. What does a red-black tree provide that cannot be accomplished with ordinary binary search trees?
+## Implementation
 
-A guaranteed height. An ordinary binary search tree's shape depends on the order of insertion: if the values arrive in increasing (or decreasing) order, every node gets only one child, the tree becomes a linked list of height *n*, and insert, delete and search all take O(*n*) time.
+The AVL tree is implemented based on the shared framework defined in Part 1. I reused the shared link type and traits, and defined an AVL node structure with a key, height, left child and right child. I also reused the basic methods from Part 1 and focused on implementing the insertion and deletion logic.
 
-A red-black tree rebalances itself after every insert and delete, so its height is never more than 2·log₂(*n* + 1), whatever the order of the input. Insert, delete and search are therefore always O(log *n*).
+For insertion, a new node is first inserted into its corresponding BST position. As the recursion returns, heights are updated and rotations are performed when needed to maintain the balance between the left and right subtrees. The updated subtree is then connected back to its parent.
 
-For example, after inserting the values 1 to 1,000 in increasing order, an ordinary binary search tree has height 1,000. The red-black tree in this crate has height 17, within its limit of 2·log₂(1,001) ≈ 19.9 (the test `sorted_input_stays_balanced` checks this limit).
+Deletion follows the same rebalancing strategy as insertion. When deleting a node with two children, the `min_key()` function finds the smallest key in the right subtree. The key is first copied to the current node, and the original node containing that key is then deleted.
 
-### 2. Do you need to apply any kind of error handling in your system?
+Both insertion and deletion use recursive implementations, based on the property that the left and right subtrees of an AVL tree must also be AVL trees.
 
-Yes, in four places:
+## Design Questions
 
-- **`Option<T>` for missing nodes.** A child, a parent or the root may not exist. They are stored as `Option`, so the compiler forces every use to handle the "nothing there" case. There are no null pointers.
-- **`bool` results instead of panics.** Inserting a duplicate or deleting a missing value is not a bug in the caller's program, so `insert` and `delete` return `false` and leave the tree unchanged. A library should not crash its caller with `panic!` for an ordinary situation like this.
-- **No `unwrap` in the library.** Cases that the tree rules make impossible (for example a missing sibling during delete) are handled with `let ... else` and simply stop the fix-up, instead of panicking.
-- **Input checking in the command-line program.** Text that is not a number, unknown commands, missing arguments and the end of the input are all reported with a message.
+### Q1. What does a red-black tree provide that cannot be accomplished with ordinary binary search trees?
 
-`Result<T, E>` was not needed, because each operation can fail for only one reason, which `bool` expresses. It would become the right choice if operations with several failure reasons were added, such as loading a tree from a file.
+In the worst case, the height of an ordinary BST is n, where n is the number of nodes. Both red-black trees and AVL trees solve this problem by maintaining a balanced structure.
 
-One more point: `RefCell` checks the borrowing rules while the program runs and panics if a node is borrowed mutably twice. The code keeps every borrow short (one statement) so that this cannot happen. The random test exercises this heavily.
+The core constraint of an AVL tree is that the height difference between the left and right subtrees of each node cannot exceed one. This keeps the tree height at O(log n) and reduces the worst-case time complexity of search, insertion and deletion from O(n) to O(log n). This is the main advantage of self-balancing trees over ordinary BSTs.
 
-### 3. What components do the red-black tree and AVL tree have in common? How does this relate to "Don't Repeat Yourself"?
+### Q2. Do you need to apply any kind of error handling in your system?
 
-Both are binary search trees, so they share the node shape (one key, a left and a right child), search, in-order traversal, height, leaf count, the empty check, printing, the first step of insert (walk down to find the position), the two-children case of delete, and rotations as the tool for rebalancing.
+`Option` is used to represent whether a node exists (`Some`) or not (`None`). This avoids the use of null pointers and allows empty subtrees to be handled explicitly.
 
-Following DRY, this project puts everything that does not depend on colours in `src/tree.rs`:
+For duplicate insertion and deletion of a nonexistent key, I use `contains()` and an `if` statement to check these special cases and return `false` directly without modifying the tree.
 
-- The `Node` trait says how to read a node (its key, a child, its printed label). The `BinaryTree` trait says how to insert and delete.
-- Search, height, leaf count, in-order traversal and printing are written once for any type that implements these traits.
-- The command-line program is one generic function, `run<T: BinaryTree>`.
+The internal `unwrap()` calls rely on the properties of the AVL tree. For example, when the balance factor is greater than one, the left child must exist. Error handling for user interaction through the shared CLI is explained in Part 1.
 
-The AVL tree (Part 2) only has to implement `Node` and the `insert` and `delete` methods of `BinaryTree`. It then gets the other five operations and the command-line program without repeating any code.
+### Q3. What components do the red-black tree and AVL tree have in common? How does this relate to "Don't Repeat Yourself"?
 
-What cannot be shared is the rebalancing itself: the red-black tree balances by colours and the AVL tree by heights.
+The AVL implementation is based on the shared framework from Part 1. Specifically, `tree.rs` defines the `Link` type, the `Side` enum, and the `Node` and `BinaryTree` traits. `Rc` and `RefCell` allow nodes to be shared and modified.
 
-### 4. How do we construct our design to "allow it to be efficiently and effectively extended"? Could the code be reused to build a 2-3-4 tree or B tree?
+Search, leaf counting, in-order traversal, empty checking and printing are functions required by both trees. Therefore, we reuse the same functions and logic instead of implementing them twice. The CLI and benchmark framework are also shared.
 
-**Another binary tree** (AVL, an ordinary binary search tree, a splay tree) is easy to add, as described in question 3.
+However, height calculation, insertion, deletion, rotation and rebalancing are implemented separately due to the specific properties of the AVL tree. Maintaining BST ordering, correct heights and the height balance between subtrees is the core logic of Part 2.
 
-**A 2-3-4 tree or B-tree** can reuse part of the code:
+### Q4. How do we construct our design to "allow it to be efficiently and effectively extended"? Could the code be reused to build a 2-3-4 tree or B-tree?
 
-- *Reusable:* the `BinaryTree` interface (insert, delete, contains, is-empty, height, in-order, print) and the command-line program, because they only depend on that interface.
-- *Not reusable as written:* the `Node` trait and the shared functions assume one key and two children per node. A B-tree node holds several keys and several children. The trait would need to be generalised to return a list of keys and a list of children, and search, traversal and printing would be rewritten to loop over those lists.
+As mentioned in Q3, the shared traits, CLI and common operations provide a foundation for extending the project to other types of trees.
 
-One more limit: keys are fixed to `u32`, as in the given type aliases. Making the tree generic over any `T: Ord` would make the library more reusable; it is a mechanical change (add the type parameter and its bounds).
+For example, 2-3-4 trees and B-trees allow multiple keys and children in each node, while the current `Node` trait supports one key and two child directions. We can express these differences by modifying the node structure, traits and shared traversal logic.
 
-A related fact: a red-black tree is a binary representation of a 2-3-4 tree (a black node together with its red children corresponds to one 2-3-4 node), so the rebalancing logic maps closely between the two.
+However, the core operations still need to follow the specific properties of each tree. This is similar to how I added height to the AVL node structure and implemented the corresponding insertion, deletion, rotation and rebalancing logic.
+
+In our project, we also used separate Git branches to manage the development of different parts. This allowed us to work in parallel while reusing a common framework, making the final integration and consistency management easier. I think code reusability also helps improve team collaboration.
+
+## Enhancement
+
+I added height as a field in the AVL node structure and maintained it during insertion, deletion and rotation.
+
+This allows the balance factor to be calculated directly from the stored subtree heights. It also reduces the time complexity of querying the tree height from O(n) to O(1), at the cost of additional storage for each node.
+
+## Known Limitations
+
+Insertion and deletion both use `contains()` before modifying the tree. This simplifies the implementation but introduces an additional traversal.
+
+The existence check could be combined with the recursive insertion and deletion logic in a future implementation. However, the current worst-case time complexity remains O(log n).
+
+## User Manual
+
+### Project Setup
+
+Install Rust and Cargo. From the project directory, build the project using:
+
+```bash
+cargo build
+```
+
+### Crates Used
+
+No external crates are required for the AVL implementation. It uses `Rc` and `RefCell` from the Rust standard library for shared ownership and interior mutability, and `Option` to represent empty subtrees.
+
+### Usage
+
+Start the AVL tree CLI using:
+
+```bash
+cargo run --bin project2_red_black_tree -- avl
+```
+
+| Command | Description |
+|---|---|
+| `insert 10 20 30` | Insert nodes |
+| `delete 20` | Delete a node |
+| `search 10` | Search for a key |
+| `leaves` | Count leaves |
+| `height` | Get the tree height |
+| `inorder` | Print in-order traversal |
+| `empty` | Check whether the tree is empty |
+| `print` | Print the tree structure |
+| `help` | Display available commands |
+| `quit` | Exit the program |
+
+## Testing
+
+Run the AVL unit tests using:
+
+```bash
+cargo test avl::tests
+```
+
+Four unit tests are implemented:
+
+| Test | Purpose |
+|---|---|
+| `test_basic_operations` | Verify basic operations, empty tree properties and duplicate handling. |
+| `test_insertion` | Verify all four insertion rotation cases and the resulting tree structure. |
+| `test_deletion` | Verify deletion of nodes with zero, one or two children, and rebalancing after deletion. |
+| `test_sorted_insertion` | Insert 1,000 keys in increasing and decreasing order using separate trees, and verify the keys, balance and stored heights. |
+
+The `check_height()` helper function independently calculates the subtree heights and verifies that the stored heights are correct and the balance condition is maintained.
+
+All four AVL unit tests passed. The integrated project also passed all 12 unit tests and one documentation test. Running `cargo clippy` reported no warnings.
+---
+
