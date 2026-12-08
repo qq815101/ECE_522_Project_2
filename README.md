@@ -66,6 +66,9 @@ A red-black tree library in Rust, with a command-line program to try it.
 
 The tree is built with `Rc`, `RefCell` and `Weak`. The crate contains no `unsafe` code and no raw pointers (`#![forbid(unsafe_code)]` makes the compiler enforce this).
 
+# Crates used
+The red-black tree uses no external crates, only Rust's standard library: Rc and Weak for shared ownership and parent links, RefCell for changing nodes through shared pointers, and std::io for the command-line program. The tests also use the standard library's BTreeSet as a reference to compare against.
+
 ## Operations
 
 | # | Requirement | Method | Command |
@@ -411,6 +414,25 @@ Two things keep the code short:
 - every parent pointer is correct.
 
 The main test does 5,000 random inserts and deletes, runs the checker after every single operation and compares the contents with Rust's `BTreeSet`. Other tests cover the empty tree, duplicates, height and leaf count, sorted input (1,000 increasing values must stay within the height limit) and the reference-cycle fix.
+
+# Extensions and extra features
+- search / contains(key): checks if a value is in the tree (also needed by the Part 3 benchmarks).
+- Several values per command: insert 10 20 30 and delete 1 2 handle many values at once.
+- A help command, and clear messages for duplicates, missing values, invalid numbers, unknown commands and missing arguments; no input crashes the program.
+- Script input: commands can be piped into the program (printf 'insert 1 2 3\nprint\n' | cargo run -q).
+- Shared design: search, height, leaf count, in-order traversal, printing and the command-line program are written once in src/tree.rs and main.rs, through the Node and BinaryTree traits, so the AVL tree can reuse them.
+- Mirrored cases written once: the Side type (Left/Right) lets each rotation and repair case be written once instead of twice. No unsafe code, enforced by the compiler with #![forbid(unsafe_code)].
+- 49 automated tests, including every insert order of six keys, command-line tests and memory-leak checks.
+
+* Known limitations
+- Keys are fixed to u32, as in the given type aliases. The tree is not generic, so it can't store other types such as strings or negative numbers.
+- Keys only, no values. The project description mentions key-value pairs, but nodes store only a key.
+- Not thread-safe. Rc and RefCell can't be shared between threads; that would need Arc and Mutex/RwLock.
+- Runtime borrow checks. RefCell checks borrowing while the program runs. The code keeps every borrow short so this can't fail, but a future change that held a borrow too long would panic instead of failing to compile.
+- Pointer overhead. Each node is a separate heap allocation with reference counts. That's slower and uses more memory than a design that stores nodes in a Vec (an arena). in_order() builds a whole Vec instead of providing an iterator, so it uses memory proportional to the tree's size.
+- Printing large trees is hard to read. print draws one line per node, so a tree with thousands of values produces thousands of lines.
+- Command-line program: one tree per session, with no saving or loading. Commands are case-sensitive (INSERT is unknown), and only whole numbers from 0 to 4,294,967,295 are accepted.
+- Definitions: height counts nodes (an empty tree is 0, a single node is 1), and a leaf is a node with no children. The empty "NIL" positions aren't counted as leaves.
 
 ---
 
