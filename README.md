@@ -19,6 +19,12 @@ Yes, in four places:
 - **No `unwrap` in the library.** Cases that the tree rules make impossible (for example a missing sibling during delete) are handled with `let ... else` and simply stop the fix-up, instead of panicking.
 - **Input checking in the command-line program.** Text that is not a number, unknown commands, missing arguments and the end of the input are all reported with a message.
 
+`Option` is used to represent whether a node exists (`Some`) or not (`None`). This avoids the use of null pointers and allows empty subtrees to be handled explicitly.
+
+For duplicate insertion and deletion of a nonexistent key, I use `contains()` and an `if` statement to check these special cases and return `false` directly without modifying the tree.
+
+The internal `unwrap()` calls rely on the properties of the AVL tree. For example, when the balance factor is greater than one, the left child must exist. Error handling for user interaction through the shared CLI is explained in Part 1.
+
 `Result<T, E>` was not needed, because each operation can fail for only one reason, which `bool` expresses. It would become the right choice if operations with several failure reasons were added, such as loading a tree from a file.
 
 One more point: `RefCell` checks the borrowing rules while the program runs and panics if a node is borrowed mutably twice. The code keeps every borrow short (one statement) so that this cannot happen. The random test exercises this heavily.
@@ -36,23 +42,25 @@ Following DRY, this project puts everything that does not depend on colours in `
 The AVL tree (Part 2) only has to implement `Node` and the `insert` and `delete` methods of `BinaryTree`. It then gets the other five operations and the command-line program without repeating any code.
 
 What cannot be shared is the rebalancing itself: the red-black tree balances by colours and the AVL tree by heights.
+The AVL implementation is based on the shared framework from Part 1. Specifically, `tree.rs` defines the `Link` type, the `Side` enum, and the `Node` and `BinaryTree` traits. `Rc` and `RefCell` allow nodes to be shared and modified.
+
+Search, leaf counting, in-order traversal, empty checking and printing are functions required by both trees. Therefore, we reuse the same functions and logic instead of implementing them twice. The CLI and benchmark framework are also shared.
+
+However, height calculation, insertion, deletion, rotation and rebalancing are implemented separately due to the specific properties of the AVL tree. Maintaining BST ordering, correct heights and the height balance between subtrees is the core logic of Part 2.
 
 ### 4. How do we construct our design to "allow it to be efficiently and effectively extended"? Could the code be reused to build a 2-3-4 tree or B tree?
 
 **Another binary tree** (AVL, an ordinary binary search tree, a splay tree) is easy to add, as described in question 3.
 
-**A 2-3-4 tree or B-tree** can reuse part of the code:
+As mentioned in Q3, the shared traits, CLI and common operations provide a foundation for extending the project to other types of trees.
 
-- *Reusable:* the `BinaryTree` interface (insert, delete, contains, is-empty, height, in-order, print) and the command-line program, because they only depend on that interface.
-- *Not reusable as written:* the `Node` trait and the shared functions assume one key and two children per node. A B-tree node holds several keys and several children. The trait would need to be generalised to return a list of keys and a list of children, and search, traversal and printing would be rewritten to loop over those lists.
+For example, 2-3-4 trees and B-trees allow multiple keys and children in each node, while the current `Node` trait supports one key and two child directions. We can express these differences by modifying the node structure, traits and shared traversal logic.
 
-One more limit: keys are fixed to `u32`, as in the given type aliases. Making the tree generic over any `T: Ord` would make the library more reusable; it is a mechanical change (add the type parameter and its bounds).
+However, the core operations still need to follow the specific properties of each tree. This is similar to how I added height to the AVL node structure and implemented the corresponding insertion, deletion, rotation and rebalancing logic.
 
-A related fact: a red-black tree is a binary representation of a 2-3-4 tree (a black node together with its red children corresponds to one 2-3-4 node), so the rebalancing logic maps closely between the two.
+In our project, we also used separate Git branches to manage the development of different parts. This allowed us to work in parallel while reusing a common framework, making the final integration and consistency management easier. I think code reusability also helps improve team collaboration.
 
-
-
-# red_black_tree (Part 1)
+# Red_Black_Tree (Part 1)
 
 A red-black tree library in Rust, with a command-line program to try it.
 
