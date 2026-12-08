@@ -15,8 +15,10 @@
 
 #![forbid(unsafe_code)]
 
+pub mod avl;
 pub mod red_black;
 pub mod tree;
+pub use avl::AVLTree;
 
 pub use red_black::RBTree;
 pub use tree::BinaryTree;
